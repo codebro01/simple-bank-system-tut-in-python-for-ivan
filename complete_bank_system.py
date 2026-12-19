@@ -45,6 +45,15 @@ class BankAccount:
     def check_pin(self, pin):
         return self.pin == pin
 
+    def change_pin(self, old_pin, new_pin):
+        if not self.check_pin(old_pin):
+            raise ValueError("Old pin is incorrect")
+        if not (new_pin.isdigit() and len(new_pin) == 4):
+            raise ValueError("New pin must be exactly 4 digits")
+        if new_pin  == old_pin:
+            raise ValueError("New pin must be different from old pin")
+        self.pin = new_pin
+
     def mini_statement(self, count=5):
         return self.transactions[-count:]
 
@@ -167,6 +176,16 @@ class ATM:
         if not owner:
             print("Name cannot be empty.")
             return
+
+        try:
+            age = int(input("Your age: "))
+        except ValueError:
+            print("Please enter age")
+            return
+        if age < 13:
+            print("Sorry please you must be at least 13 years old to create an account!!!")
+            return
+
         pin = input("Choose a 4-digit PIN: ").strip()
         if not (pin.isdigit() and len(pin) == 4):
             print("PIN must be exactly 4 digits.")
@@ -199,7 +218,8 @@ class ATM:
             print("3. Withdraw")
             print("4. Transfer")
             print("5. Mini statement")
-            print("6. Logout")
+            print("6. Change Pin")
+            print("7. Logout")
             choice = input("Choose: ").strip()
 
             try:
@@ -223,6 +243,16 @@ class ATM:
                     for line in statement:
                         print(line)
                 elif choice == "6":
+                    old_pin = input("Enter current PIN: ").strip()
+                    new_pin = input("Enter new 4 digits PIN: ").strip()
+                    confirm = input ("Confirm new PIN: ").strip()
+                    if new_pin != confirm:
+                        print("PINS do no match")
+                    else:
+                        account.change_pin(old_pin, new_pin)
+                        print("Pin Changed Successfully!!!!")
+
+                elif choice == "7":
                     print("Logged out.")
                     break
                 else:
@@ -244,3 +274,13 @@ def main():
 
 if __name__ == "__main__":
     main()
+#Stop the account number from starting with 000. Let it generate totally random 10 digits
+"""
+Assignment. 
+1. Add an age property and make sure that users who are not up to 12 years cannot create an account.
+account creation should be restricted to only age 12 and above.
+
+2. Classwork
+   Create a change pin functionality. 
+"""
+

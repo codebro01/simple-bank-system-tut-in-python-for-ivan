@@ -70,9 +70,9 @@ class Bank:
         self.accounts = {}
 
     def create_account(self, owner, pin, opening_balance = 0):
-        number = "000" + str(random.randint(1000000, 9999999))
+        number = str(random.randint(1000000000, 9999999999))
         while number in self.accounts:
-            number = "000" + str(random.randint(1000000, 9999999))
+            number = str(random.randint(1000000000, 9999999999))
 
         account = BankAccount(number, owner, pin)
         if opening_balance > 0:
