@@ -282,5 +282,8 @@ account creation should be restricted to only age 12 and above.
 
 2. Classwork
    Create a change pin functionality. 
+
+3. Assignment
+  Add a daily withdrawal limit of 500 usd to the bank system, in order words no customer should be able to withdraw over 500 usd a day from the bank. 
 """
 
