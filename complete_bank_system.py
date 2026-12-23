@@ -1,7 +1,7 @@
 import json
 import os
 import random
-from datetime import datetime
+from datetime import datetime, date
 
 
 # ---------------------------------------------------------------
@@ -16,17 +16,30 @@ class InsufficientFundsError(Exception):
 # One person's account
 # ---------------------------------------------------------------
 class BankAccount:
+    DAILY_LIMIT = 500
+    LOAN_LIMIT = 1000
+    LOAN_INTEREST_RATE = 0.10
     def __init__(self, account_number, owner, pin, balance=0):
         self.account_number = account_number
         self.owner = owner
         self.pin = pin
         self.balance = balance
         self.transactions = []   # list of text lines
+        self.withdrawn_today = 0
+        self.last_withdrawal_date = str(date.today())
+        self.loan_balance = 0
+
 
     def _record(self, kind, amount):
         time = datetime.now().strftime("%Y-%m-%d %H:%M")
         line = f"{time} | {kind} | {amount:,.2f} | balance {self.balance:,.2f}"
         self.transactions.append(line)
+
+    def _reset_daily_total_if_new_day(self):
+        today = str(date.today())
+        if self.last_withdrawal_date != today:
+            self.withdrawn_today = 0
+            self.last_withdrawal_date = today
 
     def deposit(self, amount, kind="DEPOSIT"):
         if amount <= 0:
@@ -39,6 +52,14 @@ class BankAccount:
             raise ValueError("Amount must be greater than zero.")
         if amount > self.balance:
             raise InsufficientFundsError("Not enough money in your account.")
+        if kind == "WITHDRAW":
+            self._reset_daily_total_if_new_day()
+            remaininig = self.DAILY_LIMIT - self.withdrawn_today
+            if amount > remaininig:
+                raise  ValueError(
+                    f"Daily Limit Exceeded, you can still withdraw {remaininig:,.2f} today"
+                )
+            self.withdrawn_today += amount
         self.balance -= amount
         self._record(kind, amount)
 
@@ -54,6 +75,26 @@ class BankAccount:
             raise ValueError("New pin must be different from old pin")
         self.pin = new_pin
 
+    def take_loan(self, amount):
+        if amount < 0:
+            raise ValueError("Amount must be greater than zero")
+        if self.loan_balance > 0:
+            raise ValueError("You must pay your existing loan first")
+        if amount > self.LOAN_LIMIT:
+            raise ValueError(f"The maximum loan is {self.LOAN_LIMIT:,.2f}.")
+        self.deposit(amount, "LOAN RECEIVED")
+        self.loan_balance = round(amount * (1 + self.LOAN_INTEREST_RATE), 2)
+
+    def repay_loan(self, amount):
+        if self.loan_balance <= 0:
+            raise ValueError("You do not have a loan")
+        payment = min(amount, self.loan_balance)
+        self.withdraw(payment, "LOAN REPAYMENT")
+        self.loan_balance = round(self.loan_balance - payment, 2)
+        return payment
+
+
+
     def mini_statement(self, count=5):
         return self.transactions[-count:]
 
@@ -65,6 +106,7 @@ class BankAccount:
             "pin": self.pin,
             "balance": self.balance,
             "transactions": self.transactions,
+            "loan_balance": self.loan_balance
         }
 
     @classmethod
@@ -76,6 +118,7 @@ class BankAccount:
             data["balance"],
         )
         account.transactions = data["transactions"]
+        account.loan_balance = data.get("loan_balance", 0)
         return account
 
 
@@ -83,6 +126,8 @@ class BankAccount:
 # The bank that holds all accounts
 # ---------------------------------------------------------------
 class Bank:
+
+    TRANSFER_FEE = .50
     def __init__(self):
         self.accounts = {}   # account_number -> BankAccount
 
@@ -108,8 +153,15 @@ class Bank:
         receiver = self.find_account(to_number)
         if receiver is None:
             raise ValueError("Receiving account not found.")
+        total_needed = amount + self.TRANSFER_FEE
+        if total_needed > sender.balance:
+            raise InsufficientFundsError(
+                f"Not enough money. You need {total_needed:,.2f}"
+            )
+
 
         sender.withdraw(amount, "TRANSFER OUT")
+        sender.withdraw(self.TRANSFER_FEE, "TRANSFER FEE")
         receiver.deposit(amount, "TRANSFER IN")
 
     def total_money(self):
@@ -219,12 +271,17 @@ class ATM:
             print("4. Transfer")
             print("5. Mini statement")
             print("6. Change Pin")
-            print("7. Logout")
+            print("7. Take a loan")
+            print("8. Repay loan")
+            print("9. Logout")
+
             choice = input("Choose: ").strip()
 
             try:
                 if choice == "1":
                     print(f"Balance: {account.balance:,.2f}")
+                    if account.loan_balance > 0:
+                        print(f"Loan owed: {account.loan_balance:,.2f}")
                 elif choice == "2":
                     account.deposit(get_amount("Amount to deposit: "))
                     print("Deposit successful.")
@@ -234,8 +291,14 @@ class ATM:
                 elif choice == "4":
                     to_number = input("Receiver account number: ").strip()
                     amount = get_amount("Amount to transfer: ")
-                    self.bank.transfer(account.account_number, to_number, amount)
-                    print("Transfer successful.")
+                    fee = self.bank.TRANSFER_FEE
+                    print(f"A transfer fee of {fee:,.2f} applies. Total: {amount + fee:,.2f}")
+                    confirm = input("Continue? (y/n)").strip().lower()
+                    if confirm == "y":
+                        self.bank.transfer(account.account_number, to_number, amount)
+                        print("Transfer successful.")
+                    else:
+                        print("The individual canceled the transfer because he/she doesn't want to pay transfer fee")
                 elif choice == "5":
                     statement = account.mini_statement()
                     if not statement:
@@ -251,8 +314,23 @@ class ATM:
                     else:
                         account.change_pin(old_pin, new_pin)
                         print("Pin Changed Successfully!!!!")
-
                 elif choice == "7":
+                    amount = get_amount("Loan amount: ")
+                    total = amount * (1 + account.LOAN_INTEREST_RATE)
+                    print(f"You will need to repay {total:,.2f}.")
+                    confirm = input("Take the loan? (y/n): ").strip().lower()
+                    if confirm == "y":
+                        account.take_loan(amount)
+                        print("Loan approved. The money is now in your account")
+                    else:
+                        print("Loan cancelled")
+
+                elif choice == "8":
+                    print(f"You owe {account.loan_account:,.2f}")
+                    paid = account.repay_loan(get_amount("Amount to pay: "))
+                    print(f"Paid {paid:,.2f}. You still owe  {account.loan_balance:,.2f}.")
+
+                elif choice == "9":
                     print("Logged out.")
                     break
                 else:
@@ -285,5 +363,7 @@ account creation should be restricted to only age 12 and above.
 
 3. Assignment
   Add a daily withdrawal limit of 500 usd to the bank system, in order words no customer should be able to withdraw over 500 usd a day from the bank. 
+
+4. Add a transfer fee, in other words charge a small amount per transfer, taken from the sender. 
 """
 
